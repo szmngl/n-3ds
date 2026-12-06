@@ -1,0 +1,10 @@
+build/
+*.3dsx
+*.smdh
+*.elf
+*.map
+# never commit N's game files
+*.exe
+*.swf
+data/
+romfs/
