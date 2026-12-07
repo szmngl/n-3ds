@@ -22,7 +22,7 @@ struct NinjaAnim {
 };
 
 const Sim* gAnimSim = nullptr;
-int gAnimFrame = 0;
+int gAnimFrame = 0, gLastSimFrame = -1;
 std::map<const Entity*, Anim> gAnims;
 NinjaAnim gNinja;
 
@@ -180,7 +180,7 @@ const char* symbolFor(int type) {
     }
 }
 
-void artTiles(const Sim& s, const View& v) {
+[[maybe_unused]] void artTiles(const Sim& s, const View& v) {
     const int W = tiles::W, H = tiles::H;
     float vw = 400 / v.zoom, vh = 240 / v.zoom;
     int cx0 = std::max(0, (int)(v.camX / 24) - 1), cy0 = std::max(0, (int)(v.camY / 24) - 1);
@@ -301,11 +301,12 @@ void artNinja(const Sim& s, const View& v, V2 p, const Ragdoll& rag) {
 
 namespace render {
 void animate(const Sim& s) {
-    if (&s != gAnimSim || s.frame < gAnimFrame - 1000) {
+    if (&s != gAnimSim || s.frame < gLastSimFrame) {  // new level (a new Sim can reuse the old address)
         gAnims.clear();
         gNinja = NinjaAnim();
         gAnimSim = &s;
     }
+    gLastSimFrame = s.frame;
     ++gAnimFrame;
     for (auto& up : s.ents) entityUpdate(up.get());
     ninjaUpdate(s);

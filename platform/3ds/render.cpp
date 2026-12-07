@@ -75,7 +75,8 @@ static void circle(const View& v, double x, double y, double r, u32 c) {
 
 void drawTiles(const Sim& s, const View& v, u32 c, bool overview) {
     (void)overview;
-    if (gfx::available()) { artTiles(s, v); return; }
+    // Tiles are drawn as exact solid shapes (N's tile colour): the tile art's outline overhangs
+    // the cells and separate tile images leave filtering seams on the 3DS.
     const int W = tiles::W, H = tiles::H;
     float vw = 400 / v.zoom, vh = 240 / v.zoom;
     int cx0 = std::max(0, (int)(v.camX / 24) - 1), cy0 = std::max(0, (int)(v.camY / 24) - 1);

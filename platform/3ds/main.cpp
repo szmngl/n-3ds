@@ -27,7 +27,7 @@ static const float ZOOMS[] = {0.62f, 0.8f, 1.0f};
 
 static C3D_RenderTarget *gTop, *gBot;
 static C2D_TextBuf gText;
-static const u32 BG = C2D_Color32(202, 202, 208, 255), TILE = C2D_Color32(121, 121, 136, 255);
+static const u32 BG = C2D_Color32(202, 202, 208, 255), TILE = C2D_Color32(0x79, 0x79, 0x88, 255);
 static const u32 INK = C2D_Color32(20, 20, 26, 255), WHITE = C2D_Color32(255, 255, 255, 255);
 
 static void text(float x, float y, float scale, u32 color, const char* s, u32 flags = 0) {
