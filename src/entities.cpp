@@ -36,6 +36,7 @@ bool Mine::collideLogical(Sim& s, Ninja* p, LogicalResult& res, const V2& pp, co
     exploded = true;
     inGrid = false;
     s.playSfx(snd::MINE);
+    s.spawnFx(FX_EXPLOSION, pos.x, pos.y);
     double dx = pp.x - pos.x, dy = pp.y - pos.y, l = std::sqrt(dx * dx + dy * dy);
     if (l > 0) { dx /= l; dy /= l; }
     if (p) {

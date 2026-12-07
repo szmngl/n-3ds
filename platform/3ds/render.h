@@ -9,20 +9,15 @@ struct View {
     float sy(double y) const { return (float)((y - camY) * zoom); }
 };
 
-struct Ragdoll {
-    bool active = false;
-    // each limb is a rigid stick: centre, velocity, angle, spin, half length
-    struct Part { V2 c, v; double ang, spin, half; V2 a() const; V2 b() const; } parts[6];
-    int life = 0;
-    void start(const Sim& s);
-    void step(const Sim& s);
-};
-
 namespace render {
 void init();
-void animate(const Sim& s);  // advance N's sprite animations, once per displayed frame
+void animate(Sim& s);         // advance N's sprite animations, once per displayed frame (also hands the
+                              // ninja's current pose to the sim for the ragdoll)
+void fxTick(Sim& s);          // per sim tick: spawn the tick's particle effects and advance the others
+void fxClear();
+void drawFx(const View& v, bool back);  // back = dust layer behind entities
 void drawTiles(const Sim& s, const View& v, u32 tileColor, bool overview);
 void drawEntities(const Sim& s, const View& v, bool overview);
-void drawNinja(const Sim& s, const View& v, V2 pos, float animPhase, const Ragdoll& rag);
+void drawNinja(const Sim& s, const View& v, V2 pos, float animPhase);
 u32 rgb(int r, int g, int b);
 }

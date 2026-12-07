@@ -9,7 +9,8 @@ struct Clip { int16_t* data = nullptr; u32 samples = 0; int rate = 11025; };
 static std::map<int, Clip> clips;
 static bool ok = false;
 static const int ONESHOT_FIRST = 0, ONESHOT_COUNT = 10, LOOP_FIRST = 10;
-static ndspWaveBuf waves[12];
+static const int RAG_CH = 12, NUM_CH = 13;
+static ndspWaveBuf waves[NUM_CH];
 static int nextChannel = 0;
 static bool loopOn[2] = {false, false};
 
@@ -28,7 +29,7 @@ bool init(const NV2Data& data) {
         DSP_FlushDataCache(c.data, c.samples * sizeof(int16_t));
         clips[s.id] = c;
     }
-    for (int ch = 0; ch < 12; ++ch) {
+    for (int ch = 0; ch < NUM_CH; ++ch) {
         ndspChnReset(ch);
         ndspChnSetInterp(ch, NDSP_INTERP_LINEAR);
         ndspChnSetFormat(ch, NDSP_FORMAT_MONO_PCM16);
@@ -68,6 +69,13 @@ void play(int id, float volume) {
     start(ch, it->second, false, volume);
 }
 
+// The ragdoll has one sound clip in N (mc_ragdoll.gotoAndPlay): a new hit restarts it.
+void playRag(int id) {
+    if (!ok) return;
+    auto it = clips.find(id);
+    if (it != clips.end()) start(RAG_CH, it->second, false, 1.0f);
+}
+
 void loop(int slot, int id, bool on) {
     if (!ok || slot < 0 || slot > 1) return;
     if (on == loopOn[slot]) return;
@@ -80,7 +88,7 @@ void loop(int slot, int id, bool on) {
 
 void stopAll() {
     if (!ok) return;
-    for (int ch = 0; ch < 12; ++ch) ndspChnWaveBufClear(ch);
+    for (int ch = 0; ch < NUM_CH; ++ch) ndspChnWaveBufClear(ch);
     loopOn[0] = loopOn[1] = false;
 }
 

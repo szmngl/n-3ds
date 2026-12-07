@@ -75,6 +75,7 @@ bool ZapDrone::collideLogical(Sim& s, Ninja* p, LogicalResult& res, const V2& pp
     if (!overlapCircles(pos, r, pp, pr)) return false;
     double dx = pp.x - pos.x, dy = pp.y - pos.y, l = std::sqrt(dx * dx + dy * dy);
     if (l > 0) { dx /= l; dy /= l; }
+    s.spawnFx(FX_ZAP, pos.x + dx * r, pos.y + dy * r, std::atan2(dy, dx) / M_PI * 180);
     if (p) { s.killPlayer(p, K_ZAP, pp.x - dx * pr, pp.y - dy * pr, dx * 12, dy * 12 - 4); return false; }
     res.vx = dx * 12; res.vy = dy * 12 - 4;
     return true;
@@ -160,11 +161,15 @@ void LaserDrone::startPrefiring(Sim& s, const V2& p) {
 
 void LaserDrone::startFiring(Sim& s, const V2&, const V2&) { ltimer = 0; s.playSfx(snd::LASER_FIRE); }
 
-void LaserDrone::updatePrefiring(Sim& s, const V2&) { s.raycastDistance(pos.x, pos.y, dir.x, dir.y, hit); }
+void LaserDrone::updatePrefiring(Sim& s, const V2&) {
+    s.raycastDistance(pos.x, pos.y, dir.x, dir.y, hit);
+    if (s.rand01() <= 0.9) s.spawnFx(FX_LASERCHARGE, pos.x, pos.y);
+}
 
 bool LaserDrone::updateFiring(Sim& s) {
     double d = s.raycastDistance(pos.x, pos.y, dir.x, dir.y, hit);
     if (d < 0) { d = 2000; hit = V2(pos.x + dir.x * d, pos.y + dir.y * d); }
+    if (s.rand01() <= 0.9) s.spawnFx(FX_LASERCHARGE, pos.x, pos.y);
     Ninja& n = s.ninja;
     if (!n.isDead() && overlapCircleSegment(n.pos, n.r, pos, hit, d)) {
         double t = dir.x * (n.pos.x - pos.x) + dir.y * (n.pos.y - pos.y);
@@ -209,6 +214,7 @@ bool ChaingunDrone::updateFiring(Sim& s) {
     if (d < 0) { d = 2000; hit = V2(pos.x + bx * d, pos.y + by * d); }
     shotThisTick = true;
     s.playSfx(snd::CHAINGUN_FIRE);
+    s.spawnFx(FX_CHAINBULLET, pos.x, pos.y, hit.x, hit.y);
     Ninja& n = s.ninja;
     if (!n.isDead() && overlapCircleSegment(n.pos, n.r, pos, hit, d)) {
         double t = bx * (n.pos.x - pos.x) + by * (n.pos.y - pos.y);
@@ -223,6 +229,7 @@ bool FloorGuard::collideLogical(Sim& s, Ninja* p, LogicalResult& res, const V2& 
     if (!overlapCircles(pos, r, pp, pr)) return false;
     double dx = pp.x - pos.x, dy = pp.y - pos.y, l = std::sqrt(dx * dx + dy * dy);
     if (l > 0) { dx /= l; dy /= l; }
+    s.spawnFx(FX_ZAP, pos.x + dx * r, pos.y + dy * r, std::atan2(dy, dx) / M_PI * 180);
     if (p) { s.killPlayer(p, K_FLOORGUARD, pp.x - dx * pr, pp.y - dy * pr, dx * 10, dy * 10); return false; }
     res.vx = dx * 10; res.vy = dy * 10;
     return true;
@@ -268,6 +275,8 @@ bool Thwomp::collideLogical(Sim& s, Ninja* p, LogicalResult& res, const V2& pp, 
     if (penetrationSquareVsPoint(pos, extra + r + pr, pp, n) == 0) return false;
     bool deadly = horizontal ? (n.x * falldir > 0) : (n.y * falldir > 0);
     if (deadly) {
+        if (horizontal) s.spawnFx(FX_ZAPTHWOMPH, pos.x, pos.y, r * falldir, r);
+        else s.spawnFx(FX_ZAPTHWOMPV, pos.x, pos.y, r, r * falldir);
         if (p) { s.killPlayer(p, K_THWOMP, pp.x - n.x * pr, pp.y - n.y * pr, n.x * 8, n.y * 8 - 4); return false; }
         res.vx = n.x * 8; res.vy = n.y * 8 - 4;
         return true;
@@ -327,7 +336,7 @@ void Thwomp::move(Sim& s) {
 bool RocketLauncher::collideLogical(Sim& s, Ninja* p, LogicalResult& res, const V2& pp, const V2&, const V2&, double pr, double) {
     if (rstate != HOMING) return false;
     if (!overlapCircles(rocketPos, 0, pp, pr)) return false;
-    explode();
+    explode(s);
     double dx = pp.x - rocketPos.x, dy = pp.y - rocketPos.y;
     if (p) { s.killPlayer(p, K_ROCKET, rocketPos.x, rocketPos.y, dx, dy); return false; }
     res.vx = dx * 4; res.vy = dy * 4;
@@ -365,9 +374,9 @@ void RocketLauncher::think(Sim& s) {
     if (vl > 0) {
         V2 hit;
         double t = s.raycastDistance(oldPos.x, oldPos.y, rocketVel.x, rocketVel.y, hit);
-        if (t >= 0 && t <= vl) { explode(); s.playSfx(snd::ROCKET_EXPLODE); return; }
+        if (t >= 0 && t <= vl) { explode(s); s.playSfx(snd::ROCKET_EXPLODE); return; }
     }
-    if (n.isDead()) return;
+    if (n.isDead()) { s.spawnFx(FX_ROCKETSMOKE, rocketPos.x, rocketPos.y, std::atan2(rocketDir.y, rocketDir.x) / M_PI * 180); return; }
     double tx = n.pos.x + n.vel.x - (rocketPos.x + rocketVel.x), ty = n.pos.y + n.vel.y - (rocketPos.y + rocketVel.y);
     double l2 = tx * tx + ty * ty;
     if (l2 == 0) return;
@@ -377,6 +386,7 @@ void RocketLauncher::think(Sim& s) {
     rocketDir.y += turnRate * side * py;
     double dl = rocketDir.len();
     if (dl == 0) rocketDir = V2(); else rocketDir = rocketDir * (1 / dl);
+    s.spawnFx(FX_ROCKETSMOKE, rocketPos.x, rocketPos.y, std::atan2(rocketDir.y, rocketDir.x) / M_PI * 180);
 }
 
 // ------------------------------------------------------------------ turret
@@ -422,6 +432,7 @@ void Turret::think(Sim& s) {
             }
             drawTimer = 10;
             s.playSfx(snd::TURRET_FIRE);
+            s.spawnFx(FX_TURRETBULLET, pos.x, pos.y, hit.x, hit.y);
         }
         shotTimer = 0;
         tstate = POSTFIRE;

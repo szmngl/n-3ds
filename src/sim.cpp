@@ -127,13 +127,24 @@ void Sim::tick(const Input& in) {
     goldThisTick = 0;
     for (auto& e : ents) e->move(*this);
     for (auto& e : ents) e->think(*this);
-    ninja.integrate();
-    ninja.preCollision();
-    for (int i = 0; i < 4; ++i) {
-        ninja.collideVsObjects(*this);
-        ninja.collideVsTiles(*this);
+    if (ninja.state == Ninja::DEAD) {  // the ninja's methods hand over to the ragdoll
+        Ragdoll& r = ninja.rag;
+        r.integrate(ninja.normGrav);
+        for (int i = 0; i < 4; ++i) {
+            r.solveConstraints();
+            r.collideVsObjects(*this);
+            r.collideVsTiles(*this);
+        }
+        r.postCollision(*this);
+    } else {
+        ninja.integrate();
+        ninja.preCollision();
+        for (int i = 0; i < 4; ++i) {
+            ninja.collideVsObjects(*this);
+            ninja.collideVsTiles(*this);
+        }
+        ninja.postCollision(*this);
     }
-    ninja.postCollision(*this);
     ninja.think(*this, in);
     if (ninja.evJump) playSfx(snd::JUMP);
     if (ninja.evLand) playSfx(snd::LAND);

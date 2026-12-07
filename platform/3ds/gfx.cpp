@@ -1,5 +1,6 @@
 #include "gfx.h"
 #include <3ds.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -121,6 +122,32 @@ void draw(const Sprite* s, float x, float y, float scale, float angle, bool flip
     C2D_DrawImage(s->img, &p, tint);
 }
 
+void drawAffine(const Sprite* s, float x, float y, float scale, float sx, float sy, float angle, const C2D_ImageTint* tint) {
+    if (!s || !s->ok || sx == 0 || sy == 0) return;
+    float kx = scale * std::fabs(sx), ky = scale * std::fabs(sy);
+    bool fx = sx < 0, fy = sy < 0;
+    C2D_DrawParams p;
+    float w = s->w * kx, h = s->h * ky;
+    p.pos.x = x;
+    p.pos.y = y;
+    p.pos.w = fx ? -w : w;
+    p.pos.h = fy ? -h : h;
+    p.center.x = fx ? w - s->ox * kx : s->ox * kx;
+    p.center.y = fy ? h - s->oy * ky : s->oy * ky;
+    p.depth = 0.5f;
+    p.angle = angle;
+    C2D_DrawImage(s->img, &p, tint);
+}
+
+bool marker(const char* name, int frame, const char* instance, float& x, float& y) {
+    if (!gMovie) return false;
+    int id = gMovie->symbol(name);
+    if (id < 0) return false;
+    for (const auto& pl : gMovie->displayList(id, frame))
+        if (pl.name == instance) { x = pl.m.tx; y = pl.m.ty; return true; }
+    return false;
+}
+
 void bakeAll(void (*progress)(float)) {
     struct Job { const char* name; int first, last; float scale; };
     static const Job jobs[] = {
@@ -133,10 +160,22 @@ void bakeAll(void (*progress)(float)) {
         {"asset_gfx_drone_laser", 0, 25, 1}, {"asset_gfx_drone_chaingun", 0, 6, 1}, {"asset_gfx_drone_chaingun_eye", 0, 0, 1},
         {"asset_gfx_turret", 0, 16, 1}, {"asset_gfx_turret_crosshair", 0, 5, 1}, {"asset_gfx_rocket_base", 0, 7, 1},
         {"asset_gfx_rocket", 0, 12, 1}, {"asset_gfx_ninja", 0, 165, 0.4f},
+        {"asset_gfx_ragdoll_body", 0, 100, 0.4f}, {"asset_gfx_ragdoll_arm", 0, 100, 0.4f}, {"asset_gfx_ragdoll_leg", 0, 100, 0.4f},
+        // particle effects (FX_BAKE in art.inc)
+        {"asset_gfx_fx_dust0", 0, 99, 0.5f}, {"asset_gfx_fx_dust1", 0, 99, 0.5f}, {"asset_gfx_fx_blood0", 0, 99, 0.5f},
+        {"asset_gfx_fx_blood1", 0, 99, 0.5f}, {"asset_gfx_fx_chain_bullet", 0, 99, 0.5f}, {"asset_gfx_fx_chain_debris0", 0, 99, 0.5f},
+        {"asset_gfx_fx_chain_debris1", 0, 99, 0.5f}, {"asset_gfx_fx_chain_debris2", 0, 99, 0.5f}, {"asset_gfx_fx_chain_flash0", 0, 99, 0.5f},
+        {"asset_gfx_fx_chain_flash1", 0, 99, 0.5f}, {"asset_gfx_fx_laser_charge0", 0, 99, 0.5f}, {"asset_gfx_fx_laser_charge1", 0, 99, 0.5f},
+        {"asset_gfx_fx_laser_charge2", 0, 99, 0.5f}, {"asset_gfx_fx_zap0", 0, 99, 0.5f}, {"asset_gfx_fx_zap1", 0, 99, 0.5f},
+        {"asset_gfx_fx_zap2", 0, 99, 0.5f}, {"asset_gfx_fx_zapv0", 0, 99, 0.5f}, {"asset_gfx_fx_zapv1", 0, 99, 0.5f},
+        {"asset_gfx_fx_zapv2", 0, 99, 0.5f}, {"asset_gfx_fx_turret_debris0", 0, 99, 0.5f}, {"asset_gfx_fx_fireburst0", 0, 99, 0.5f},
+        {"asset_gfx_fx_fireburst1", 0, 99, 0.5f}, {"asset_gfx_fx_fireball0", 0, 99, 0.5f}, {"asset_gfx_fx_fireball1", 0, 99, 0.5f},
+        {"asset_gfx_fx_fireball2", 0, 99, 0.5f}, {"asset_gfx_fx_rocket_smoke0", 0, 99, 0.5f}, {"asset_gfx_fx_rocket_smoke1", 0, 99, 0.5f},
+        {"asset_gfx_fx_rocket_smoke2", 0, 99, 0.5f},
     };
     batching = true;
     int total = 0, done = 0;
-    for (auto& j : jobs) total += j.last - j.first + 1;
+    for (auto& j : jobs) total += std::min(j.last, frames(j.name) - 1) - j.first + 1;
     for (auto& j : jobs) {
         int n = frames(j.name);
         for (int f = j.first; f <= j.last && f < n; ++f) {

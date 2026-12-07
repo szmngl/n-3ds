@@ -42,8 +42,10 @@ Like the original, each episode is 5 levels on one 90 second timer; each gold pi
   bounce blocks, thwumps, floorguards, zap drones, chaser drones, laser drones, chaingun drones,
   rocket launchers and gauss turrets
 - All 600 levels of N v2.0, best times saved to `/3ds/n3ds/save.txt`
+- N's own art, animations and sounds, its particle effects (dust, blood, explosions, zaps,
+  bullets, rocket smoke) and its verlet ragdoll, which breaks apart in explosions
 
-Not yet: N's particle effects (explosions, zaps, sparks), the original ragdoll, replays, the level editor.
+Not yet: replays, the level editor.
 
 ## Building
 
@@ -54,6 +56,7 @@ Host tools (any C++11 compiler) for testing the simulation without a 3DS:
 
 ```
 g++ -O2 -o fuzz tools/fuzz.cpp src/*.cpp            # random-input stress test on all levels
+g++ -O2 -o ragtest tools/ragtest.cpp src/*.cpp      # ragdoll stress test on all levels
 g++ -O2 -o nsim tools/nsim_test.cpp src/*.cpp       # scripted run with PPM frame dumps
 g++ -O2 -o swf_test tools/swf_test.cpp src/*.cpp   # render N graphics to PPM
 ./fuzz Nv2-PC.exe

@@ -1,4 +1,5 @@
 // Port of simulation.ninja.Ninja (N v2.0). Comments name the original methods.
+#include <algorithm>
 #include <cmath>
 #include "sim.h"
 
@@ -186,13 +187,18 @@ void Ninja::launch(double vx, double vy) {
 
 // Think: input handling and movement state machine
 void Ninja::think(Sim& s, const Input& in) {
-    (void)s;
     evJump = evLand = false;
     bool R = in.right, L = in.left, J = in.jump;
     bool Jpress = J && !wasJdown;
     wasJdown = J;
     if (state == DISABLED || state == DEAD) return;
-    if (state == AWAITINGDEATH) { state = DEAD; return; }  // ragdoll is graphics-only here
+    if (state == AWAITINGDEATH) {
+        rag.activate(pos, vel, deathPos, deathForce, hasPose ? posePos : nullptr, hasPose ? poseVel : nullptr);
+        if (deathType == K_MINE || deathType == K_ROCKET || deathType == K_SUICIDE) rag.explode(s);
+        s.spawnFx(FX_BLOOD, deathPos.x, deathPos.y, deathForce.x, deathForce.y, 3 + std::floor(s.rand01() * 4));
+        state = DEAD;
+        return;
+    }
     if (state == CELEBRATING) { d = inAir ? normDrag : winDrag; return; }
 
     double vx = vel.x, vy = vel.y;
@@ -213,6 +219,7 @@ void Ninja::think(Sim& s, const Input& in) {
         }
         if (nearWall) {
             if (Jpress) {
+                s.spawnFx(FX_JUMPDUST, pos.x - wallN.x * r, pos.y - wallN.y * r, wallN.x * 90);
                 double kx, ky;
                 if (state == WALLSLIDING && h * wallN.x < 0) { kx = 1; ky = 0.5; }
                 else { kx = 1.5; ky = 0.7; }
@@ -222,6 +229,7 @@ void Ninja::think(Sim& s, const Input& in) {
             if (state == WALLSLIDING) {
                 if (0 < h * wallN.x) { setState(FALLING); return; }
                 vel.y *= wallFriction;
+                s.spawnFx(FX_WALLDUST, pos.x, pos.y, r, wallN.x, wallN.y, std::min(4.0, std::fabs(vy)));
                 return;
             }
             if (0 < vy && h * wallN.x < 0) { setState(WALLSLIDING); return; }
@@ -238,11 +246,14 @@ void Ninja::think(Sim& s, const Input& in) {
     vel.x = vx;
     if (state > SKIDDING) {  // landing
         evLand = true;
+        s.spawnFx(FX_LANDDUST, pos.x - floorN.x * r, pos.y - floorN.y * r,
+                  90 + std::atan2(floorN.y, floorN.x) / M_PI * 180, std::fabs(vel.x) + vel.y);
         if (0 < vx * h) setState(RUNNING);
         else setState(SKIDDING);
         return;
     }
     if (Jpress) {
+        s.spawnFx(FX_JUMPDUST, pos.x - floorN.x * r, pos.y - floorN.y * r, 90 + std::atan2(floorN.y, floorN.x) / M_PI * 180);
         if (h * floorN.x < 0) doJump(0, -0.7);
         else doJump(floorN.x, floorN.y);
         return;
@@ -270,6 +281,8 @@ void Ninja::think(Sim& s, const Input& in) {
         double sv = vx * tang;
         if (0 < sv * h) { setState(RUNNING); return; }
         if (tang < 0.1 && floorN.x == 0) { setState(STANDING); return; }
+        s.spawnFx(FX_FLOORDUST, pos.x, pos.y, r, floorN.x, floorN.y, std::atan2(floorN.x, -floorN.y) * (180 / M_PI),
+                  sv >= 0 ? 1 : -1, tang);
         if (vy < 0 && floorN.x != 0) {
             double lost = std::fabs(vx * skidFriction - vx);
             double f = std::fabs(lost * fy) * (fy * fy);

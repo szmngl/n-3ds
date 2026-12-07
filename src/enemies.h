@@ -80,7 +80,7 @@ struct RocketLauncher : Entity {
     RocketLauncher(double x, double y) { type = E_ROCKET; pos = rocketPos = V2(x, y); inGrid = false; }
     bool collideLogical(Sim& s, Ninja* p, LogicalResult& res, const V2& pp, const V2&, const V2&, double pr, double) override;
     void think(Sim& s) override;
-    void explode() { inGrid = false; rstate = IDLE; target = -1; }
+    void explode(Sim& s) { inGrid = false; rstate = IDLE; target = -1; s.spawnFx(FX_EXPLOSION, rocketPos.x, rocketPos.y); }
 };
 
 struct Turret : Entity {

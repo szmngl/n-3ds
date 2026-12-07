@@ -30,6 +30,7 @@ struct Placement {
     Matrix m;
     CXForm cx;
     bool hasCx = false;
+    std::string name;  // instance name (PlaceObject2 HasName)
 };
 
 struct Image {

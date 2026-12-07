@@ -26,4 +26,8 @@ void bakeAll(void (*progress)(float));  // pre-bake what the game needs (shows a
 
 // Draw with the origin at screen (x, y). `scale` maps baked pixels to screen pixels.
 void draw(const Sprite* s, float x, float y, float scale, float angle = 0, bool flipX = false, const C2D_ImageTint* tint = nullptr);
+// Flash-style placement: scaleX/scaleY (either may be negative) applied before the rotation.
+void drawAffine(const Sprite* s, float x, float y, float scale, float sx, float sy, float angle, const C2D_ImageTint* tint = nullptr);
+// Position (art pixels) of a named child instance in a frame (e.g. the ninja's "shoulder" marker)
+bool marker(const char* name, int frame, const char* instance, float& x, float& y);
 }

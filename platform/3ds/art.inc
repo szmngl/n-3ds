@@ -277,17 +277,24 @@ void artEntities(const Sim& s, const View& v, bool overview) {
     }
 }
 
-void artNinja(const Sim& s, const View& v, V2 p, const Ragdoll& rag) {
-    if (rag.active) {
-        u32 c = C2D_Color32(0, 0, 0, 255);
-        float th = std::max(1.0f, 1.3f * v.zoom);
-        for (auto& pt : rag.parts) {
-            V2 a = pt.a(), b = pt.b();
-            if (&pt == &rag.parts[0]) C2D_DrawCircleSolid(v.sx(pt.c.x), v.sy(pt.c.y), 0.5f, 2.2f * v.zoom, c);
-            else C2D_DrawLine(v.sx(a.x), v.sy(a.y), c, v.sx(b.x), v.sy(b.y), c, th, 0.5f);
-        }
-        return;
+// EntityGraphics_Ninja ANIM_DEAD: one limb sprite per ragdoll stick, its frame picked by the
+// stick's stretch (frame 100 = fully extended), mirrored like the ninja was facing
+const char* const RAG_SYM[5] = {"asset_gfx_ragdoll_body", "asset_gfx_ragdoll_arm", "asset_gfx_ragdoll_arm",
+                                "asset_gfx_ragdoll_leg", "asset_gfx_ragdoll_leg"};
+const int RAG_FLIP[5] = {-1, 1, 1, -1, -1};
+
+void artRagdoll(const Ragdoll& r, const View& v, int facing) {
+    for (int i = 0; i < Ragdoll::NS; ++i) {
+        V2 a;
+        double ang, stretch;
+        r.limb(i, a, ang, stretch);
+        int f = std::min(100, (int)std::floor(100 * stretch));
+        gfx::drawAffine(gfx::get(RAG_SYM[i], f, 0.4f), v.sx(a.x), v.sy(a.y), v.zoom * 0.5f, 1, (float)(RAG_FLIP[i] * facing), (float)ang);
     }
+}
+
+void artNinja(const Sim& s, const View& v, V2 p) {
+    if (s.ninja.state == Ninja::DEAD) { artRagdoll(s.ninja.rag, v, &s == gAnimSim ? gNinja.facing : 1); return; }
     if (s.ninja.state == Ninja::DISABLED) return;
     bool live = &s == gAnimSim;
     int frame = live ? gNinja.frame : 0;
@@ -297,18 +304,311 @@ void artNinja(const Sim& s, const View& v, V2 p, const Ragdoll& rag) {
     gfx::draw(sp, v.sx(p.x), v.sy(p.y), v.zoom * 0.5f, orn, flip);
 }
 
+
+// ---------------------------------------------------------------- ninja pose (NINJA_GetCurrentPose)
+// The ninja's timeline carries marker clips (shoulder, pelvis, handR/L, footR/L); the ragdoll
+// starts from where they are in the current frame, moving as they moved since the last frame.
+const char* const POSE_MARKER[6] = {"shoulder", "pelvis", "handR", "handL", "footR", "footL"};
+struct PoseFrame { bool ok = false; V2 p[6]; };
+std::map<int, PoseFrame> gPoseCache;
+int gPrevPoseFrame = -1, gPrevFacing = 1;
+double gPrevOrn = 0;
+
+const PoseFrame& poseFrame(int frame) {
+    auto it = gPoseCache.find(frame);
+    if (it != gPoseCache.end()) return it->second;
+    PoseFrame& pf = gPoseCache[frame];
+    pf.ok = true;
+    for (int i = 0; i < 6; ++i) {
+        float x, y;
+        if (!gfx::marker("asset_gfx_ninja", frame, POSE_MARKER[i], x, y)) { pf.ok = false; break; }
+        pf.p[i] = V2(x * 0.2, y * 0.2);  // scaling_factor
+    }
+    return pf;
+}
+
+V2 posePoint(const PoseFrame& pf, int i, int facing, double orn) {
+    double x = pf.p[i].x * facing, y = pf.p[i].y, c = std::cos(orn), sn = std::sin(orn);
+    return V2(x * c - y * sn, x * sn + y * c);
+}
+
+void updatePose(Sim& s) {
+    Ninja& n = s.ninja;
+    if (n.isDead() || n.state == Ninja::DISABLED || !gfx::available()) return;
+    const PoseFrame& cur = poseFrame(gNinja.frame);
+    if (!cur.ok) { n.hasPose = false; return; }
+    const PoseFrame* prev = gPrevPoseFrame >= 0 ? &poseFrame(gPrevPoseFrame) : nullptr;
+    if (prev && !prev->ok) prev = nullptr;
+    for (int i = 0; i < 6; ++i) {
+        n.posePos[i] = posePoint(cur, i, gNinja.facing, gNinja.orn);
+        n.poseVel[i] = prev ? n.posePos[i] - posePoint(*prev, i, gPrevFacing, gPrevOrn) : V2();
+    }
+    n.hasPose = true;
+    gPrevPoseFrame = gNinja.frame;
+    gPrevFacing = gNinja.facing;
+    gPrevOrn = gNinja.orn;
+}
+
+// ---------------------------------------------------------------- particles (ParticleManager_Classic)
+enum {
+    PT_SKIDDUST, PT_JUMPDUST, PT_BLOODSPURT, PT_RAGDUST, PT_CHAINBULLET, PT_CHAINDEBRIS, PT_CHAINFLASH, PT_LASERSPARK,
+    PT_LASERCHARGE, PT_ZAP, PT_ZAPV, PT_TURRETBULLET, PT_TURRETDEBRIS, PT_FIREBURST, PT_FIREBALL, PT_ROCKETSMOKE, PT_NUM
+};
+struct FxType { const char* sym[3]; int n; bool back; };
+const FxType FX_TYPES[PT_NUM] = {
+    {{"asset_gfx_fx_dust0", "asset_gfx_fx_dust1"}, 2, true},
+    {{"asset_gfx_fx_dust0", "asset_gfx_fx_dust1"}, 2, false},
+    {{"asset_gfx_fx_blood0", "asset_gfx_fx_blood1"}, 2, false},
+    {{"asset_gfx_fx_dust0", "asset_gfx_fx_dust1"}, 2, true},
+    {{"asset_gfx_fx_chain_bullet"}, 1, false},
+    {{"asset_gfx_fx_chain_debris0", "asset_gfx_fx_chain_debris1", "asset_gfx_fx_chain_debris2"}, 3, false},
+    {{"asset_gfx_fx_chain_flash0", "asset_gfx_fx_chain_flash1"}, 2, false},
+    {{"asset_gfx_fx_laser_spark0", "asset_gfx_fx_laser_spark1", "asset_gfx_fx_laser_spark2"}, 3, false},
+    {{"asset_gfx_fx_laser_charge0", "asset_gfx_fx_laser_charge1", "asset_gfx_fx_laser_charge2"}, 3, false},
+    {{"asset_gfx_fx_zap0", "asset_gfx_fx_zap1", "asset_gfx_fx_zap2"}, 3, false},
+    {{"asset_gfx_fx_zapv0", "asset_gfx_fx_zapv1", "asset_gfx_fx_zapv2"}, 3, false},
+    {{"asset_gfx_fx_turret_bullet"}, 1, false},
+    {{"asset_gfx_fx_turret_debris0"}, 1, false},
+    {{"asset_gfx_fx_fireburst0", "asset_gfx_fx_fireburst1"}, 2, false},
+    {{"asset_gfx_fx_fireball0", "asset_gfx_fx_fireball1", "asset_gfx_fx_fireball2"}, 3, false},
+    {{"asset_gfx_fx_rocket_smoke0", "asset_gfx_fx_rocket_smoke1", "asset_gfx_fx_rocket_smoke2"}, 3, false},
+};
+const int MAX_PARTICLES = 100;      // per layer, for the _Limit spawns
+const double MAX_PARTICLE_SCALE = 64;
+const float FX_BAKE = 0.5f;
+
+struct Particle {
+    const char* sym = nullptr;
+    int frame = 0, last = 0;
+    bool back = false, line = false;
+    float x = 0, y = 0, sx = 1, sy = 1, rot = 0;  // Flash x, y, scaleX, scaleY, rotation (degrees)
+    float x1 = 0, y1 = 0;                          // turret bullet end point
+};
+std::vector<Particle> gFx;
+int gFxCount[2] = {0, 0};
+unsigned gFxRng = 12345;
+
+double rnd() { gFxRng = gFxRng * 1103515245u + 12345u; return ((gFxRng >> 8) & 0xFFFF) / 65536.0; }
+
+Particle* spawnParticle(int type) {
+    if (gFx.size() >= 400) return nullptr;
+    const FxType& t = FX_TYPES[type];
+    Particle p;
+    p.sym = t.sym[t.n > 1 ? (int)(rnd() * t.n) % t.n : 0];
+    int n = gfx::frames(p.sym);
+    if (n <= 0) return nullptr;
+    p.last = n - 1;
+    p.back = t.back;
+    gFx.push_back(p);
+    ++gFxCount[p.back ? 0 : 1];
+    return &gFx.back();
+}
+Particle* spawnRandom(int type, double chance) { return rnd() <= chance ? spawnParticle(type) : nullptr; }
+Particle* spawnLimit(int type) { return gFxCount[FX_TYPES[type].back ? 0 : 1] < MAX_PARTICLES ? spawnParticle(type) : nullptr; }
+double clampScale(double v) { return std::min(MAX_PARTICLE_SCALE, std::max(-MAX_PARTICLE_SCALE, v)); }
+double rsign() { return rnd() * 2 - 1; }
+
+// The Spawn_* rules of ParticleManager_Classic; arguments as recorded by the sim (sim.h FxKind)
+void spawnFx(const FxEvent& e) {
+    const double* a = e.a;
+    Particle* p;
+    switch (e.kind) {
+        case FX_FLOORDUST:
+            if (!(p = spawnRandom(PT_SKIDDUST, 0.2))) break;
+            p->x = a[0] - a[3] * a[2]; p->y = a[1] - a[4] * a[2];
+            p->rot = a[5] - a[6] * 8 + (rnd() * 10 - 5);
+            p->sx = std::min(64.0, a[6] * std::min(MAX_PARTICLE_SCALE, 10 + a[7] * 10) / 100);
+            p->sy = 0.1f;
+            break;
+        case FX_WALLDUST:
+            if (!(p = spawnRandom(PT_SKIDDUST, 0.3))) break;
+            p->x = a[0] - a[3] * a[2];
+            p->y = a[1] - a[4] * a[2] - (rnd() * a[2] * 2 - a[2]);
+            p->rot = 90 - a[3] * 8 + (rnd() * 10 - 5);
+            p->sx = std::min(MAX_PARTICLE_SCALE, 10 + a[5] * 20) / 100;
+            p->sy = 0.1f;
+            break;
+        case FX_JUMPDUST: {
+            double side = 1;
+            for (int i = 0; i <= 4; ++i) {
+                if (!(p = spawnParticle(PT_JUMPDUST))) break;
+                p->x = a[0]; p->y = a[1];
+                p->rot = a[2] - side * 20 + (rnd() * 20 - 10);
+                p->sx = side * (10 + rnd() * 8) / 100;
+                p->sy = (10 + rnd() * 5) / 100;
+                side = -side;
+            }
+            break;
+        }
+        case FX_LANDDUST: {
+            double side = 1;
+            for (int i = 0; i <= 4; ++i) {
+                if (!(p = spawnParticle(PT_JUMPDUST))) break;
+                p->x = a[0]; p->y = a[1];
+                p->rot = a[2] - side * 40 + (rnd() * 20 - 10);
+                p->sx = side * (5 + rnd() * 5 + a[3]) / 100;
+                p->sy = (15 + a[3] * 2) / 100;
+                side = -side;
+            }
+            break;
+        }
+        case FX_BLOOD:
+            for (int i = 0; i <= (int)a[4]; ++i) {
+                if (!(p = spawnLimit(PT_BLOODSPURT))) continue;
+                p->x = a[0] - (rnd() * 8 - 4); p->y = a[1] - (rnd() * 8 - 4);
+                p->sx = clampScale(a[2] * (6 + rnd() * 3) - (rnd() * 60 - 30)) / 100;
+                p->sy = clampScale(a[3] * (6 + rnd() * 3) - (rnd() * 60 - 30)) / 100;
+            }
+            break;
+        case FX_RAGBLOOD:
+            if (!(p = spawnLimit(PT_BLOODSPURT))) break;
+            p->x = a[0] - (rnd() * 8 - 4); p->y = a[1] - (rnd() * 8 - 4);
+            p->sx = clampScale(a[2] * (6 + rnd() * 3) - (rnd() * 40 - 20)) / 100;
+            p->sy = clampScale(a[3] * (6 + rnd() * 3) - (rnd() * 40 - 20)) / 100;
+            break;
+        case FX_RAGDUST: {
+            if (!(p = spawnRandom(PT_RAGDUST, 0.2))) break;
+            double tx = a[3] / a[5], ty = a[4] / a[5];
+            p->x = a[0] - tx * a[2]; p->y = a[1] - ty * a[2];
+            p->rot = std::atan2(ty, tx) / M_PI * 180 + (rnd() * 20 - 10);
+            p->sx = std::min(MAX_PARTICLE_SCALE, 20 + 2 * a[5]) / 100;
+            p->sy = 0.1f;
+            break;
+        }
+        case FX_ROCKETSMOKE:
+            if (!(p = spawnRandom(PT_ROCKETSMOKE, 0.2))) break;
+            p->x = a[0]; p->y = a[1];
+            p->rot = a[2] + 10 * rsign();
+            p->sx = (20 + rnd() * 20) / 100;
+            p->sy = (20 + rnd() * 20) / 100;
+            break;
+        case FX_EXPLOSION: {
+            double r7 = rnd(), r8 = rnd(), r9 = rnd(), r10 = rnd(), r11 = rnd();
+            Particle* b = spawnParticle(PT_FIREBURST);
+            if (b) { b->x = a[0]; b->y = a[1]; b->sx = (15 + r7 * 15) / 100; b->sy = (15 + r8 * 15) / 100; }
+            const double sxs[4] = {20 + r9 * 20, 20 + r9 * 20, 20 + r10 * 30, 20 + r10 * 30};
+            const double sys[4] = {20 + r11 * 20, 20 + r7 * 10, 20 + r7 * 10, 20 + r11 * 20};
+            const double rots[4] = {360 * r7, 360 * r8, 360 * r11, 360 * r9};
+            for (int i = 0; i < 4; ++i) {
+                if (!(p = spawnParticle(PT_FIREBALL))) break;
+                p->x = a[0]; p->y = a[1];
+                p->sx = sxs[i] / 100; p->sy = sys[i] / 100; p->rot = rots[i];
+            }
+            break;
+        }
+        case FX_TURRETBULLET: {
+            // the bullet art is a hairline diagonal that Flash stretches with scaleX/Y; drawn as a line here
+            Particle l;
+            l.sym = FX_TYPES[PT_TURRETBULLET].sym[0];
+            l.last = std::max(0, gfx::frames(l.sym) - 1);
+            l.line = true;
+            l.x = a[0]; l.y = a[1]; l.x1 = a[2]; l.y1 = a[3];
+            gFx.push_back(l);
+            ++gFxCount[1];
+            double ang = std::atan2(a[1] - a[3], a[0] - a[2]) / M_PI * 180;
+            Particle* d1 = spawnParticle(PT_TURRETDEBRIS);
+            Particle* d2 = spawnParticle(PT_TURRETDEBRIS);
+            if (d1) { d1->x = a[2]; d1->y = a[3]; d1->sx = (40 + rnd() * 20) / 100; d1->sy = (20 + rnd() * 40) / 100; d1->rot = ang + (5 + rnd() * 15); }
+            if (d2) { d2->x = a[2]; d2->y = a[3]; d2->sy = (40 + rnd() * 20) / 100; d2->sx = (20 + rnd() * 40) / 100; d2->rot = ang - (5 + rnd() * 15); }
+            break;
+        }
+        case FX_LASERCHARGE:
+            if (!(p = spawnParticle(PT_LASERCHARGE))) break;
+            p->x = a[0]; p->y = a[1];
+            p->sx = (20 + rnd() * 20) / 100;
+            p->sy = (10 + rnd() * 20) / 100;
+            p->rot = rnd() * 360;
+            break;
+        case FX_ZAP:
+            for (int i = 0; i <= 4; ++i) {
+                if (!(p = spawnLimit(PT_ZAP))) continue;
+                p->x = a[0]; p->y = a[1];
+                p->sx = (30 + rnd() * 30) / 100;
+                p->sy = (30 + rnd() * 20) / 100;
+                p->rot = a[2] + 20 * rsign();
+            }
+            break;
+        case FX_ZAPTHWOMPH:
+            for (int i = 0; i <= 4; ++i) {
+                if (!(p = spawnLimit(PT_ZAP))) continue;
+                p->x = a[0] + a[2];
+                p->y = a[1] - a[3] + a[3] * rnd();
+                p->sx = (4 * a[2] + 20 * rsign()) / 100;
+                p->sy = (60 + 60 * rnd()) / 100;
+            }
+            break;
+        case FX_ZAPTHWOMPV:
+            for (int i = 0; i <= 4; ++i) {
+                if (!(p = spawnLimit(PT_ZAPV))) continue;
+                p->y = a[1] + a[3];
+                p->x = a[0] - a[2] + a[2] * rnd();
+                p->sy = (4 * a[3] + 20 * rsign()) / 100;
+                p->sx = (60 + 60 * rnd()) / 100;
+            }
+            break;
+        case FX_CHAINBULLET: {
+            double r3 = rsign(), r4 = rsign(), r5 = rsign();
+            double dx = a[2] - a[0], dy = a[3] - a[1];
+            double len = std::sqrt(dx * dx + dy * dy), ang = std::atan2(dy, dx) / M_PI * 180;
+            Particle* fl = spawnParticle(PT_CHAINFLASH);
+            if (fl) { fl->x = a[0]; fl->y = a[1]; fl->sx = (30 + r3 * 10) / 100; fl->sy = (20 + r4 * 20) / 100; fl->rot = ang; }
+            Particle* bu = spawnParticle(PT_CHAINBULLET);
+            if (bu) { bu->x = a[0]; bu->y = a[1]; bu->sx = len / 100; bu->sy = 1; bu->rot = ang; }
+            Particle* d1 = spawnParticle(PT_CHAINDEBRIS);
+            Particle* d2 = spawnParticle(PT_CHAINDEBRIS);
+            if (d1) { d1->x = a[2]; d1->y = a[3]; d1->sx = (30 + 15 * r4) / 100; d1->sy = 1; d1->rot = ang - 180 + 15 * r3; }
+            if (d2) { d2->x = a[2]; d2->y = a[3]; d2->sx = (30 + 15 * r5) / 100; d2->sy = 1; d2->rot = ang - 180 + 15 * r4; }
+            break;
+        }
+        default: break;
+    }
+}
+
+void drawParticle(const Particle& p, const View& v) {
+    if (p.line) {
+        float k = 1 - p.frame / (float)(p.last + 1);
+        u32 c = C2D_Color32(90, 90, 100, (u8)(200 * k));
+        C2D_DrawLine(v.sx(p.x), v.sy(p.y), c, v.sx(p.x1), v.sy(p.y1), c, std::max(1.0f, v.zoom), 0.5f);
+        return;
+    }
+    gfx::drawAffine(gfx::get(p.sym, p.frame, FX_BAKE), v.sx(p.x), v.sy(p.y), v.zoom / FX_BAKE, p.sx, p.sy, p.rot * (float)(M_PI / 180));
+}
 }  // namespace
 
 namespace render {
-void animate(const Sim& s) {
+void fxClear() { gFx.clear(); gFxCount[0] = gFxCount[1] = 0; }
+
+void fxTick(Sim& s) {
+    // each particle plays its timeline once at the movie's rate (one frame per sim tick)
+    size_t w = 0;
+    for (size_t i = 0; i < gFx.size(); ++i) {
+        Particle& p = gFx[i];
+        if (++p.frame > p.last) { --gFxCount[p.back ? 0 : 1]; continue; }
+        gFx[w++] = p;
+    }
+    gFx.resize(w);
+    if (gfx::available())
+        for (const FxEvent& e : s.fx) spawnFx(e);
+    s.fx.clear();
+}
+
+void drawFx(const View& v, bool back) {
+    if (!gfx::available()) return;
+    for (const Particle& p : gFx)
+        if (p.back == back) drawParticle(p, v);
+}
+
+void animate(Sim& s) {
     if (&s != gAnimSim || s.frame < gLastSimFrame) {  // new level (a new Sim can reuse the old address)
         gAnims.clear();
         gNinja = NinjaAnim();
         gAnimSim = &s;
+        gPrevPoseFrame = -1;
     }
     gLastSimFrame = s.frame;
     ++gAnimFrame;
     for (auto& up : s.ents) entityUpdate(up.get());
     ninjaUpdate(s);
+    updatePose(s);
 }
 }

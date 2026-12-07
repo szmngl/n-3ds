@@ -82,7 +82,6 @@ struct Game {
     double acc = 0;
     V2 prevPos, curPos;
     float anim = 0;
-    Ragdoll rag;
     int zoomIdx = 1;
     bool quit = false;
 
@@ -96,7 +95,7 @@ struct Game {
         curTicks = startTicks;
         phaseTicks = 0;
         acc = 0;
-        rag = Ragdoll();
+        render::fxClear();
         prevPos = curPos = sim->ninja.pos;
         audio::stopAll();
         return true;
@@ -114,6 +113,8 @@ struct Game {
     void handleSfx() {
         for (int id : sim->sfx) audio::play(id);
         sim->sfx.clear();
+        if (!sim->ragSfx.empty()) audio::playRag(sim->ragSfx.back());
+        sim->ragSfx.clear();
         const Ninja& n = sim->ninja;
         bool skid = n.state == Ninja::SKIDDING && std::fabs(n.vel.x) > 0.5;
         audio::loop(0, snd::SKID, skid);
@@ -126,8 +127,7 @@ struct Game {
         if (phase == PLAY) {
             if (--curTicks <= 0) { curTicks = 0; sim->timeUp(); }
         }
-        if (sim->ninja.isDead() && !rag.active) rag.start(*sim);
-        rag.step(*sim);
+        render::fxTick(*sim);
         curPos = sim->ninja.pos;
         anim += (float)(std::fabs(sim->ninja.vel.x) * 0.35);
         handleSfx();
@@ -215,9 +215,11 @@ struct Game {
         v.camX = vw >= ww ? (ww - vw) / 2 : std::min(std::max((float)f.x - vw / 2, 0.0f), ww - vw);
         v.camY = vh >= wh ? (wh - vh) / 2 : std::min(std::max((float)f.y - vh / 2, 0.0f), wh - vh);
         render::drawTiles(*sim, v, TILE, false);
+        render::drawFx(v, true);
         render::drawEntities(*sim, v, false);
         V2 np = prevPos + (curPos - prevPos) * ((phase == PLAY || phase == WON) ? acc : 1.0);
-        render::drawNinja(*sim, v, np, anim, rag);
+        render::drawNinja(*sim, v, np, anim);
+        render::drawFx(v, false);
 
         // time bar (N style): full width = 90 seconds
         float frac = std::min(1.0f, curTicks / (float)TICKS_START);
@@ -264,8 +266,10 @@ struct Game {
         v.camX = 0;
         v.camY = (tiles::H * 24.0f - 240 / v.zoom) / 2;
         render::drawTiles(*sim, v, TILE, true);
+        render::drawFx(v, true);
         render::drawEntities(*sim, v, true);
-        render::drawNinja(*sim, v, curPos, anim, rag);
+        render::drawNinja(*sim, v, curPos, anim);
+        render::drawFx(v, false);
         // where the top screen is looking
         float z = ZOOMS[zoomIdx];
         V2 f = viewFocus();
@@ -345,8 +349,7 @@ struct Menu {
             box(v.sx(0), v.sy(0), tiles::W * 24.0f * v.zoom, tiles::H * 24.0f * v.zoom, BG);
             render::drawTiles(*preview, v, TILE, true);
             render::drawEntities(*preview, v, true);
-            Ragdoll none;
-            render::drawNinja(*preview, v, preview->ninja.pos, 0, none);
+            render::drawNinja(*preview, v, preview->ninja.pos, 0);
         }
         box(0, 0, 400, 16, C2D_Color32(30, 30, 38, 230));
         char b[96];

@@ -235,72 +235,22 @@ void drawEntities(const Sim& s, const View& v, bool overview) {
 }  // namespace render
 
 // ---------------------------------------------------------------- ninja
-V2 Ragdoll::Part::a() const { return V2(c.x - std::cos(ang) * half, c.y - std::sin(ang) * half); }
-V2 Ragdoll::Part::b() const { return V2(c.x + std::cos(ang) * half, c.y + std::sin(ang) * half); }
-
-void Ragdoll::start(const Sim& s) {
-    const Ninja& n = s.ninja;
-    active = true;
-    life = 0;
-    V2 c = n.pos;
-    // head, torso, arms, legs as (start, end) offsets from the ninja centre
-    V2 pts[6][2] = {{V2(-1.5, -9), V2(1.5, -6)}, {V2(0, -6), V2(0, 2)}, {V2(0, -4), V2(-5, 0)},
-                    {V2(0, -4), V2(5, 0)},       {V2(0, 2), V2(-3, 10)}, {V2(0, 2), V2(3, 10)}};
-    V2 base = n.vel * 0.5 + n.deathForce * 0.25;
-    bool blast = n.deathType == K_SUICIDE || n.deathType == K_MINE || n.deathType == K_ROCKET;
-    unsigned r = (unsigned)(n.pos.x * 7 + n.pos.y * 13) + 1;
-    auto rnd = [&]() { r = r * 1103515245u + 12345u; return ((r >> 16) % 1000) / 1000.0 - 0.5; };
-    for (int i = 0; i < 6; ++i) {
-        Part& p = parts[i];
-        V2 a = c + pts[i][0], b = c + pts[i][1];
-        p.c = (a + b) * 0.5;
-        V2 d = b - a;
-        p.half = d.len() / 2;
-        p.ang = std::atan2(d.y, d.x);
-        V2 out = p.c - c;  // pieces fly away from the body centre a little
-        double k = blast ? 0.35 : 0.12;
-        p.v = base + out * k + V2(rnd() * (blast ? 2.0 : 0.8), rnd() * (blast ? 2.0 : 0.8) - (blast ? 1.0 : 0.3));
-        double sp = p.v.len(), maxSp = 6;
-        if (sp > maxSp) p.v = p.v * (maxSp / sp);
-        p.spin = rnd() * (blast ? 0.5 : 0.25);
-    }
-}
-
-void Ragdoll::step(const Sim& s) {
-    if (!active) return;
-    ++life;
-    for (auto& p : parts) {
-        p.v.y += 0.15;
-        p.v = p.v * 0.985;
-        auto blocked = [&](V2 c, double ang) {
-            V2 d(std::cos(ang) * p.half, std::sin(ang) * p.half);
-            return s.solidTileAt(c.x, c.y) || s.solidTileAt(c.x - d.x, c.y - d.y) || s.solidTileAt(c.x + d.x, c.y + d.y);
-        };
-        double na = p.ang + p.spin;
-        if (blocked(p.c, na)) { p.spin *= -0.5; na = p.ang; }
-        p.ang = na;
-        V2 nc(p.c.x + p.v.x, p.c.y);
-        if (blocked(nc, p.ang)) { p.v.x *= -0.35; p.spin *= 0.6; nc.x = p.c.x; }
-        nc.y = p.c.y + p.v.y;
-        if (blocked(nc, p.ang)) { p.v.y *= -0.35; p.v.x *= 0.7; p.spin *= 0.6; nc.y = p.c.y; }
-        p.c = nc;
-        if (std::fabs(p.v.x) < 0.02 && std::fabs(p.v.y) < 0.2) p.spin *= 0.8;
-    }
-}
-
 namespace render {
 
-void drawNinja(const Sim& s, const View& v, V2 p, float phase, const Ragdoll& rag) {
-    if (gfx::available()) { artNinja(s, v, p, rag); return; }
+void drawNinja(const Sim& s, const View& v, V2 p, float phase) {
+    if (gfx::available()) { artNinja(s, v, p); return; }
     const Ninja& n = s.ninja;
     u32 c = rgb(15, 15, 20);
     float th = std::max(1.0f, 1.6f * v.zoom);
-    if (rag.active) {
-        for (auto& pt : rag.parts) {
-            V2 a = pt.a(), b = pt.b();
-            if (&pt == &rag.parts[0]) circle(v, pt.c.x, pt.c.y, 2.6, c);  // head
-            else line(v, a.x, a.y, b.x, b.y, th, c);
+    if (n.state == Ninja::DEAD) {  // ragdoll sticks
+        const Ragdoll& r = n.rag;
+        for (int i = 0; i < Ragdoll::NS; ++i) {
+            const RagStick& st = r.sticks()[i];
+            const V2 &a = r.parts()[st.p0].pos, &b = r.parts()[st.p1].pos;
+            line(v, a.x, a.y, b.x, b.y, th, c);
         }
+        const V2& h = r.parts()[Ragdoll::SHOULDER].pos;
+        circle(v, h.x, h.y, 2.2, c);
         return;
     }
     int f = n.facingDir;

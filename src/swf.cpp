@@ -534,12 +534,12 @@ Movie::Timeline* Movie::timeline(int id) {
                 int cid = b.u16();
                 if (!move || pl.charId != cid) startFrame[depth] = (int)tl.frames.size();
                 pl.charId = cid;
-                if (!move) { pl.m = Matrix(); pl.cx = CXForm(); pl.hasCx = false; pl.ratio = 0; pl.clipDepth = 0; }
+                if (!move) { pl.m = Matrix(); pl.cx = CXForm(); pl.hasCx = false; pl.ratio = 0; pl.clipDepth = 0; pl.name.clear(); }
             }
             if (flags & 0x04) pl.m = readMatrix(b);
             if (flags & 0x08) { pl.cx = readCXForm(b, true); pl.hasCx = true; }
             if (flags & 0x10) pl.ratio = b.u16();
-            if (flags & 0x20) { while (b.u8() != 0) {} }
+            if (flags & 0x20) { int c; while ((c = b.u8()) != 0) pl.name.push_back((char)c); }
             if (flags & 0x40) pl.clipDepth = b.u16();
             dl[depth] = pl;
         } else if (code == 28) {

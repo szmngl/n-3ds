@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "nmath.h"
+#include "ragdoll.h"
 #include "segments.h"
 #include "tiles.h"
 
@@ -26,6 +27,27 @@ enum EType {
 enum Killer { K_SUICIDE = 0, K_FALL, K_CRUSH, K_TIME, K_ZAP, K_CHAINGUN, K_LASER, K_TURRET, K_ROCKET, K_FLOORGUARD, K_THWOMP, K_MINE };
 
 struct Ninja;
+
+// Particle effects (audiovisual.ParticleManager_Classic.Spawn_*), recorded by the simulation
+// and turned into sprites by the platform layer. Arguments follow the original calls.
+enum FxKind {
+    FX_FLOORDUST,    // x, y, r, nx, ny, angleDeg, dir, speed
+    FX_WALLDUST,     // x, y, r, nx, ny, speed
+    FX_JUMPDUST,     // x, y, angleDeg
+    FX_LANDDUST,     // x, y, angleDeg, speed
+    FX_BLOOD,        // x, y, fx, fy, count
+    FX_RAGBLOOD,     // x, y, fx, fy
+    FX_RAGDUST,      // x, y, r, tx, ty, speed2
+    FX_ROCKETSMOKE,  // x, y, angleDeg
+    FX_EXPLOSION,    // x, y
+    FX_TURRETBULLET, // x, y, hitx, hity
+    FX_LASERCHARGE,  // x, y
+    FX_ZAP,          // x, y, angleDeg
+    FX_ZAPTHWOMPH,   // x, y, dx, h
+    FX_ZAPTHWOMPV,   // x, y, w, dy
+    FX_CHAINBULLET,  // x, y, hitx, hity
+};
+struct FxEvent { int kind; double a[8]; };
 
 struct Entity {
     int type = 0;
@@ -58,6 +80,11 @@ struct Ninja {
     V2 deathPos, deathForce;
     // events for audio/graphics this tick
     bool evJump = false, evLand = false;
+    Ragdoll rag;  // active while DEAD
+    // current animation pose (shoulder, pelvis, hands, feet) relative to pos, set by the
+    // graphics layer each frame; the ragdoll starts from it (NINJA_GetCurrentPose)
+    bool hasPose = false;
+    V2 posePos[6], poseVel[6];
 
     explicit Ninja(double x = 0, double y = 0);
     bool isDead() const { return state == DEAD || state == AWAITINGDEATH; }
@@ -101,8 +128,15 @@ class Sim {
     int goldThisTick = 0, goldTotal = 0, goldCollected = 0;
     std::vector<int> sfx;  // sound ids (nv2data.h snd::*) triggered since the app last cleared it
     void playSfx(int id) { sfx.push_back(id); }
+    std::vector<FxEvent> fx;  // particle effects triggered since the app last cleared it
+    void spawnFx(int kind, double a0 = 0, double a1 = 0, double a2 = 0, double a3 = 0, double a4 = 0, double a5 = 0,
+                 double a6 = 0, double a7 = 0) {
+        if (fx.size() < 256) fx.push_back(FxEvent{kind, {a0, a1, a2, a3, a4, a5, a6, a7}});
+    }
+    std::vector<int> ragSfx;  // ragdoll impact sounds (one clip in N: the newest restarts it)
     unsigned rng = 1;      // deterministic randomness for sound variants
     bool coin() { rng = rng * 1103515245u + 12345u; return (rng >> 16) & 1; }
+    double rand01() { rng = rng * 1103515245u + 12345u; return ((rng >> 8) & 0xFFFF) / 65536.0; }
 
     // events used by entities
     bool goldHit(Ninja* p);
