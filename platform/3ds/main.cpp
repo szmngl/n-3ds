@@ -200,7 +200,6 @@ struct Game {
     V2 viewFocus() const {
         double a = (phase == PLAY || phase == DEAD || phase == WON) ? acc : 1.0;
         V2 p = prevPos + (curPos - prevPos) * a;
-        if (rag.active) p = (rag.parts[0].a + rag.parts[1].b) * 0.5;
         return p;
     }
 

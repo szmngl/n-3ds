@@ -11,7 +11,8 @@ struct View {
 
 struct Ragdoll {
     bool active = false;
-    struct Part { V2 a, b, va, vb; } parts[6];
+    // each limb is a rigid stick: centre, velocity, angle, spin, half length
+    struct Part { V2 c, v; double ang, spin, half; V2 a() const; V2 b() const; } parts[6];
     int life = 0;
     void start(const Sim& s);
     void step(const Sim& s);
