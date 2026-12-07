@@ -144,6 +144,7 @@ bool Launchpad::collideLogical(Sim& s, Ninja* p, LogicalResult& res, const V2& p
     double boost = 1;
     if (n.y < 0) boost += std::fabs(n.y);
     fired = true;
+    ++fireCount;
     if (p) { s.launchpadHit(p, n.x * strength, n.y * strength * boost); return false; }
     res.vx = n.x * 12; res.vy = n.y * 12;
     return true;

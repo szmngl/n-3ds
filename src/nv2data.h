@@ -21,9 +21,10 @@ struct SoundClip {
 struct NV2Data {
     std::vector<LevelRecord> levels;
     std::vector<SoundClip> sounds;
+    std::vector<uint8_t> gfxSwf;  // reduced SWF with only shapes, sprites and the symbol table (swf::Movie input)
     std::string error;
     // Accepts the projector .exe or a bare .swf.
-    bool loadFromFile(const char* path, bool wantSounds);
+    bool loadFromFile(const char* path, bool wantSounds, bool wantGfx = false);
     bool decodeSounds();
     const SoundClip* sound(int id) const;
 };

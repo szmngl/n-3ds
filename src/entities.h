@@ -50,7 +50,7 @@ struct Oneway : Entity {
 };
 
 struct Launchpad : Entity {
-    V2 n; double r = 6, strength = 12.0 * 3 / 7; bool fired = false;
+    V2 n; double r = 6, strength = 12.0 * 3 / 7; bool fired = false; int fireCount = 0;
     Launchpad(double x, double y, double nx, double ny) { type = E_LAUNCHPAD; pos = V2(x, y); n = V2(nx, ny); }
     bool collideLogical(Sim& s, Ninja* p, LogicalResult& res, const V2& ppos, const V2&, const V2&, double pr, double) override;
 };

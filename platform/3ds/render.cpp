@@ -3,6 +3,7 @@
 #include <vector>
 #include "../../src/entities.h"
 #include "../../src/enemies.h"
+#include "art.inc"
 
 namespace render {
 
@@ -74,6 +75,7 @@ static void circle(const View& v, double x, double y, double r, u32 c) {
 
 void drawTiles(const Sim& s, const View& v, u32 c, bool overview) {
     (void)overview;
+    if (gfx::available()) { artTiles(s, v); return; }
     const int W = tiles::W, H = tiles::H;
     float vw = 400 / v.zoom, vh = 240 / v.zoom;
     int cx0 = std::max(0, (int)(v.camX / 24) - 1), cy0 = std::max(0, (int)(v.camY / 24) - 1);
@@ -108,6 +110,7 @@ static void drone(const View& v, const Drone& d, u32 body, u32 eye) {
 }
 
 void drawEntities(const Sim& s, const View& v, bool overview) {
+    if (gfx::available()) { artEntities(s, v, overview); return; }
     const u32 dark = rgb(50, 50, 60);
     for (auto& up : s.ents) {
         const Entity* e = up.get();
@@ -287,6 +290,7 @@ void Ragdoll::step(const Sim& s) {
 namespace render {
 
 void drawNinja(const Sim& s, const View& v, V2 p, float phase, const Ragdoll& rag) {
+    if (gfx::available()) { artNinja(s, v, p, rag); return; }
     const Ninja& n = s.ninja;
     u32 c = rgb(15, 15, 20);
     float th = std::max(1.0f, 1.6f * v.zoom);

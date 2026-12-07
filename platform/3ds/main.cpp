@@ -14,6 +14,8 @@
 #include "../../src/nv2data.h"
 #include "../../src/sim.h"
 #include "audio.h"
+#include "gfx.h"
+#include "../../src/swf.h"
 #include "render.h"
 
 static const char* DATA_DIR = "sdmc:/3ds/n3ds";
@@ -195,6 +197,7 @@ struct Game {
             acc -= 1.0;
             tickOnce(in);
         }
+        render::animate(*sim);
     }
 
     V2 viewFocus() const {
@@ -402,14 +405,31 @@ int main() {
     bool loaded = false;
     std::string err;
     for (const char* p : DATA_FILES) {
-        if (data.loadFromFile(p, true)) { loaded = true; break; }
+        if (data.loadFromFile(p, true, true)) { loaded = true; break; }
         if (err.empty() || data.error.find("can't open") == std::string::npos) err = data.error;
     }
     bool sound = false;
+    static swf::Movie movie;
     if (loaded) {
         data.decodeSounds();
         sound = audio::init(data);
         for (auto& s : data.sounds) { std::vector<int16_t>().swap(s.pcm); }  // audio keeps its own copies
+        if (movie.load(std::move(data.gfxSwf)) && gfx::init(&movie)) {
+            static auto bar = [](float f) {
+                C2D_TextBufClear(gText);
+                C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+                C2D_TargetClear(gTop, BG);
+                C2D_SceneBegin(gTop);
+                text(200, 80, 0.8f, INK, "N", C2D_AlignCenter);
+                text(200, 120, 0.45f, INK, "drawing N's graphics...", C2D_AlignCenter);
+                box(100, 150, 200, 6, C2D_Color32(121, 121, 137, 255));
+                box(100, 150, 200 * f, 6, C2D_Color32(240, 205, 60, 255));
+                C2D_TargetClear(gBot, BG);
+                C2D_SceneBegin(gBot);
+                C3D_FrameEnd(0);
+            };
+            gfx::bakeAll([](float f) { bar(f); });
+        }
     }
 
     if (!loaded) {

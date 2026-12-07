@@ -20,6 +20,7 @@ struct Ragdoll {
 
 namespace render {
 void init();
+void animate(const Sim& s);  // advance N's sprite animations, once per displayed frame
 void drawTiles(const Sim& s, const View& v, u32 tileColor, bool overview);
 void drawEntities(const Sim& s, const View& v, bool overview);
 void drawNinja(const Sim& s, const View& v, V2 pos, float animPhase, const Ragdoll& rag);

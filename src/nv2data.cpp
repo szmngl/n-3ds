@@ -47,7 +47,7 @@ bool parseLevelAsset(const std::vector<uint8_t>& d, std::vector<LevelRecord>& ou
 
 }  // namespace
 
-bool NV2Data::loadFromFile(const char* path, bool wantSounds) {
+bool NV2Data::loadFromFile(const char* path, bool wantSounds, bool wantGfx) {
     File f;
     f.f = fopen(path, "rb");
     if (!f.f) { error = std::string("can't open ") + path; return false; }
@@ -72,6 +72,12 @@ bool NV2Data::loadFromFile(const char* path, bool wantSounds) {
     std::vector<uint8_t> buf;
     levels.clear();
     sounds.clear();
+    gfxSwf.clear();
+    if (wantGfx) {  // header up to the first tag, copied as is
+        long hdrLen = pos - swfStart;
+        gfxSwf.resize(hdrLen);
+        f.read(swfStart, gfxSwf.data(), hdrLen);
+    }
     while (pos + 2 <= end) {
         uint8_t th[6];
         if (!f.read(pos, th, 2)) break;
@@ -84,6 +90,14 @@ bool NV2Data::loadFromFile(const char* path, bool wantSounds) {
             pos += 4;
         }
         if (code == 0) break;
+        if (wantGfx && (code == 2 || code == 22 || code == 32 || code == 83 || code == 46 || code == 84 || code == 39 || code == 76)) {
+            uint8_t th2[6] = {(uint8_t)((code << 6) | 63), (uint8_t)((code << 6 | 63) >> 8),
+                              (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24)};
+            size_t at = gfxSwf.size();
+            gfxSwf.resize(at + 6 + len);
+            memcpy(&gfxSwf[at], th2, 6);
+            if (!f.read(pos, &gfxSwf[at + 6], len)) gfxSwf.resize(at);
+        }
         if (code == 87 && len > 6 && levels.empty()) {  // DefineBinaryData
             buf.resize(len);
             if (f.read(pos, buf.data(), len)) {
@@ -105,6 +119,11 @@ bool NV2Data::loadFromFile(const char* path, bool wantSounds) {
             }
         }
         pos += len;
+    }
+    if (wantGfx) {
+        gfxSwf.push_back(0); gfxSwf.push_back(0);  // End tag
+        uint32_t n = (uint32_t)gfxSwf.size();
+        gfxSwf[4] = n & 255; gfxSwf[5] = (n >> 8) & 255; gfxSwf[6] = (n >> 16) & 255; gfxSwf[7] = n >> 24;
     }
     if (levels.empty()) { error = "level data not found in the Flash movie"; return false; }
     return true;

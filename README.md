@@ -3,6 +3,7 @@
 An unofficial, fan-made Nintendo 3DS port of **N v2.0**, the free ninja platformer by
 [Metanet Software](https://www.metanetsoftware.com). Runs on every 3DS/2DS model (old and New).
 
+The graphics are N's own vector art, rendered on the 3DS at startup from your copy of the game.
 The physics, enemies and level format were re-implemented in C++ from how N v2.0 behaves,
 so the ninja moves with N's own constants (40 ticks per second, same acceleration, drag,
 friction, jump and fall-damage values).
@@ -42,7 +43,7 @@ Like the original, each episode is 5 levels on one 90 second timer; each gold pi
   rocket launchers and gauss turrets
 - All 600 levels of N v2.0, best times saved to `/3ds/n3ds/save.txt`
 
-Not yet: the ragdoll is a simple visual approximation, there's no replay system, no level editor.
+Not yet: N's particle effects (explosions, zaps, sparks), the original ragdoll, replays, the level editor.
 
 ## Building
 
@@ -54,6 +55,7 @@ Host tools (any C++11 compiler) for testing the simulation without a 3DS:
 ```
 g++ -O2 -o fuzz tools/fuzz.cpp src/*.cpp            # random-input stress test on all levels
 g++ -O2 -o nsim tools/nsim_test.cpp src/*.cpp       # scripted run with PPM frame dumps
+g++ -O2 -o swf_test tools/swf_test.cpp src/*.cpp   # render N graphics to PPM
 ./fuzz Nv2-PC.exe
 ./nsim Nv2-PC.exe 0 "N10 R60 RJ20" frames/
 ```
