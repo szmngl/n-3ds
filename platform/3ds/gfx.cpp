@@ -112,7 +112,9 @@ void draw(const Sprite* s, float x, float y, float scale, float angle, bool flip
     p.pos.y = y;
     p.pos.w = flipX ? -w : w;
     p.pos.h = h;
-    p.center.x = (flipX ? -s->ox : s->ox) * scale;
+    // citro2d keeps the quad at |w| and mirrors the texture coordinates, so a flipped
+    // sprite's origin sits at (w - ox) from the quad's left edge
+    p.center.x = flipX ? w - s->ox * scale : s->ox * scale;
     p.center.y = s->oy * scale;
     p.depth = 0.5f;
     p.angle = angle;
